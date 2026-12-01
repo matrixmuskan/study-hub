@@ -962,5 +962,20 @@
     "n_questions": 24,
     "n_retests": 0,
     "built_at": "2026-11-30T18:26:32-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 8 (There Has Been a Death)",
+    "path": "G3/LA/Number-the-Stars-Ch08/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "68f878b00206b1e455cd253bd24c80a4fe5890dce325cd20c3d3fd1bc00d6dca",
+    "n_sources": 18,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-01T09:32:59-08:00"
   }
 ]
