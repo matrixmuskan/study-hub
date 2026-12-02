@@ -977,5 +977,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-01T09:32:59-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "Sci",
+    "title": "Energy Conversions (study guide)",
+    "path": "G3/Sci/Energy-Conversions/",
+    "test_date": "",
+    "added_by": "Basy",
+    "template": "sh-2",
+    "provenance_sha256": "5ff274209582e432d9ef8c4084e1c7ae5ce4cac6c47104b37fde187b4a75db46",
+    "n_sources": 1,
+    "n_inferred": 0,
+    "n_questions": 49,
+    "n_retests": 0,
+    "built_at": "2026-12-01T19:59:35-08:00"
   }
 ]
