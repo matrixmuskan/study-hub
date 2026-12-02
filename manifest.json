@@ -992,5 +992,20 @@
     "n_questions": 49,
     "n_retests": 0,
     "built_at": "2026-12-01T19:59:35-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 9 (Why Are You Lying?)",
+    "path": "G3/LA/Number-the-Stars-Ch09/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "9c2e6373ec77cc37ca3c35422adff3e61df47d3bf69064a48101b272a3e6fadc",
+    "n_sources": 18,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-02T09:32:01-08:00"
   }
 ]
