@@ -1007,5 +1007,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-02T09:32:01-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 10 (Let Us Open the Casket)",
+    "path": "G3/LA/Number-the-Stars-Ch10/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "61a4b84f2ce3de8ded3e48e48ba05d98c7fc2a8541f0307bb61b56099cfac08c",
+    "n_sources": 21,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-08T09:36:01-08:00"
   }
 ]
