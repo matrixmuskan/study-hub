@@ -1037,5 +1037,20 @@
     "n_questions": 93,
     "n_retests": 0,
     "built_at": "2026-12-11T17:33:32-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "WW",
+    "title": "Lesson 6 review: Word Quest",
+    "path": "G3/WW/Lesson6/",
+    "test_date": "",
+    "added_by": "Worldy",
+    "template": "sh-2",
+    "provenance_sha256": "d915da7f72b7f2c0b8a46bc641621e366f1775450e9aed3712e7901994bfde6d",
+    "n_sources": 15,
+    "n_inferred": 0,
+    "n_questions": 36,
+    "n_retests": 0,
+    "built_at": "2026-12-11T17:25:28-08:00"
   }
 ]
