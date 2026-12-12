@@ -1022,5 +1022,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-08T09:36:01-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "SS",
+    "title": "Ancient Greece test prep: map, Minoans, Mycenaeans, daily life, and a mock test",
+    "path": "G3/SS/Ancient-Greece/",
+    "test_date": "2026-12-16",
+    "added_by": "Sissy",
+    "template": "sh-2",
+    "provenance_sha256": "ad633a63f9e2e11f05bfe21c40458563ca235aa037f354391b8432a3a0e290cf",
+    "n_sources": 6,
+    "n_inferred": 3,
+    "n_questions": 93,
+    "n_retests": 0,
+    "built_at": "2026-12-11T17:00:57-08:00"
   }
 ]
