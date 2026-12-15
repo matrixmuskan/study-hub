@@ -95,6 +95,8 @@ check("f2_exempt R3: empty string fails", F.f2_exempt_error("", today=ref_today)
 check("f2_exempt R3: non-string fails", F.f2_exempt_error(True, today=ref_today) is not None)
 check("f2_exempt R3: missing reason before (Gilfoy YYYY-MM-DD) fails",
       F.f2_exempt_error("(Gilfoy 2026-12-01)", today=ref_today) is not None)
+check("f2_exempt R3: zero-width-only reason fails",
+      F.f2_exempt_error("\u200b (Gilfoy 2026-12-01)", today=ref_today) is not None)
 check("f2_exempt R3: unparenthesized 'Quiz 2026-12-01' fails",
       F.f2_exempt_error("Quiz 2026-12-01", today=ref_today) is not None)
 check("f2_exempt R3: unauthorized decider 'Booky 2026-12-01' fails",
@@ -120,6 +122,24 @@ check("waiver_changes detects new and changed waivers",
           ("new", "G3/LA/Ch9/", "NTS quiz (Gilfoy 2026-12-01)"),
       ])
 check("waiver_changes is empty when unchanged", F.waiver_changes(base_m, base_m) == [])
+
+# --- waiver_notice_lines (never silent on missing base; emits ::warning in CI) ---
+repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+bad_ref_local = F.waiver_notice_lines(head_m, repo_root, base_ref="nope/no-such-ref", ci=False)
+bad_ref_ci = F.waiver_notice_lines(head_m, repo_root, base_ref="nope/no-such-ref", ci=True)
+check("waiver_notice_lines warns locally when base ref cannot be read",
+      len(bad_ref_local) == 1 and bad_ref_local[0].startswith("WARNING:") and "not readable" in bad_ref_local[0])
+check("waiver_notice_lines emits ::warning in CI when base ref cannot be read",
+      len(bad_ref_ci) == 1 and bad_ref_ci[0].startswith("::warning file=manifest.json::") and "not readable" in bad_ref_ci[0])
+zero_ref_ci = F.waiver_notice_lines([], repo_root, base_ref="0" * 40, ci=True)
+check("waiver_notice_lines emits ::warning on all-zero base ref",
+      any(l.startswith("::warning file=manifest.json::") and "all-zeros" in l for l in zero_ref_ci))
+new_waiver_ci = F.waiver_notice_lines(
+    [{"path": "G3/XX/NewWaiver/", "f2_exempt": "Test waiver (Gilfoy 2026-12-01)"}],
+    repo_root, base_ref="HEAD", ci=True,
+)
+check("waiver_notice_lines emits ::warning (not ::notice) for a new waiver in CI",
+      len(new_waiver_ci) == 1 and new_waiver_ci[0].startswith("::warning file=manifest.json::new f2_exempt waiver on G3/XX/NewWaiver/:"))
 
 # --- timing (coach duty: page and prediction ready 24 hours before) ---
 day = "2026-11-05"
@@ -272,6 +292,20 @@ try:
         rc_bw = C.main(["--strict", "--manifest", bad_waiver_man, "--src", mirror, "--now", "2026-11-14T00:00:00-08:00"])
     check("check_f2 --strict exits 1 and prints BAD WAIVER on an invalid f2_exempt",
           rc_bw == 1 and "BAD WAIVER G3/XX/BadWaiver/:" in bo.getvalue())
+    prev_man = os.path.join(tmp, "prev.json")
+    json.dump([it for it in man if it["path"] != "G3/XX/Waived/"] + [
+        dict(items(("XX", "ChangedW", ""))[0], f2_exempt="Old reason (Gilfoy 2026-11-01)")
+    ], open(prev_man, "w"))
+    curr_man = os.path.join(tmp, "curr.json")
+    json.dump(man + [
+        dict(items(("XX", "ChangedW", ""))[0], f2_exempt="New reason (Muskan 2026-11-02)")
+    ], open(curr_man, "w"))
+    with redirect_stdout(io.StringIO()) as po:
+        rc_prev = C.main(["--manifest", curr_man, "--prev-manifest", prev_man, "--src", mirror, "--now", "2026-11-14T00:00:00-08:00"])
+    check("check_f2 --prev-manifest prints NEW WAIVER and CHANGED WAIVER lines",
+          rc_prev == 0
+          and "NEW WAIVER G3/XX/Waived/: NTS chapter quiz: no F2 duty (Gilfoy 2026-11-01)" in po.getvalue()
+          and "CHANGED WAIVER G3/XX/ChangedW/: New reason (Muskan 2026-11-02)" in po.getvalue())
     with redirect_stdout(io.StringIO()) as o:
         rc_nosrc = C.main(["--manifest", ok_man, "--src", os.path.join(tmp, "nope")])
     check("check_f2 with no mirror exits 2 with 'DID NOT RUN'", rc_nosrc == 2 and "DID NOT RUN" in o.getvalue())

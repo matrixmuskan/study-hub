@@ -21,7 +21,7 @@ Static part (validate.py --src, also in publish.sh). For every manifest entry wi
 Tests dated before F2_CUTOFF are exempt (no back-dated failures).
 """
 import datetime as dt
-import json, re
+import json, os, re, subprocess
 
 F2_CUTOFF = "2026-11-05"        # Gilfoy: F2 counts for real tests from Thu 2026-11-05 on; on or before 2026-11-04 exempt
 F2_MIN_QUESTIONS = 10           # a mock with fewer questions is a mini check, not a full mock
@@ -113,7 +113,7 @@ def f2_exempt_error(val, today=None):
         return "f2_exempt must be a non-empty string ending with '(<Decider> YYYY-MM-DD)'"
     s = val.strip()
     m = _EXEMPT_SUFFIX_RE.search(s)
-    if not m or not s[:m.start()].strip():
+    if not m or not re.search(r"[A-Za-z0-9]", s[:m.start()]):
         return "f2_exempt must give a reason and end with '(Gilfoy YYYY-MM-DD)' or '(Muskan YYYY-MM-DD)'"
     day = m.group(2)
     try:
@@ -138,6 +138,30 @@ def waiver_changes(items, base_items):
         if val and base.get(path) != val:
             out.append(("changed" if base.get(path) else "new", path, val))
     return out
+
+
+def waiver_notice_lines(items, repo, base_ref=None, ci=None):
+    """Compare items against <base_ref>:manifest.json in repo and return warning lines.
+    Never fails silently: if base_ref is missing, all-zeros, or unreadable, returns a warning line."""
+    is_ci = bool(os.environ.get("GITHUB_ACTIONS")) if ci is None else bool(ci)
+    fmt = (lambda msg: "::warning file=manifest.json::" + msg) if is_ci else (lambda msg: "WARNING: " + msg)
+    ref = os.environ.get("SH_BASE_REF", "origin/main") if base_ref is None else base_ref
+    lines = []
+    if not ref or set(ref) == {"0"}:
+        lines.append(fmt("f2_exempt waiver notice: base ref '%s' is missing or all-zeros; falling back to origin/main" % ref))
+        ref = "origin/main"
+    try:
+        bm = subprocess.run(["git", "-C", repo, "show", ref + ":manifest.json"], capture_output=True, text=True)
+        if bm.returncode != 0:
+            lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable" % ref))
+            return lines
+        base_items = json.loads(bm.stdout)
+    except Exception as ex:
+        lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable (%s)" % (ref, ex.__class__.__name__)))
+        return lines
+    for kind, path, val in waiver_changes(items, base_items):
+        lines.append(fmt("%s f2_exempt waiver on %s: %s" % (kind, path, val)))
+    return lines
 
 
 def in_scope(test_date, cutoff=F2_CUTOFF):
