@@ -21,7 +21,7 @@ Static part (validate.py --src, also in publish.sh). For every manifest entry wi
 Tests dated before F2_CUTOFF are exempt (no back-dated failures).
 """
 import datetime as dt
-import json, re
+import json, os, re, subprocess
 
 F2_CUTOFF = "2026-11-05"        # Gilfoy: F2 counts for real tests from Thu 2026-11-05 on; on or before 2026-11-04 exempt
 F2_MIN_QUESTIONS = 10           # a mock with fewer questions is a mini check, not a full mock
@@ -101,37 +101,79 @@ def page_prediction(html):
     return any(is_full_mock(q) and prediction_value(q.get("prediction")) for q in d.get("quizzes") or [])
 
 
-_EXEMPT_DECIDER_DATE_RE = re.compile(
-    r"(?:\b[A-Z][a-z]+[,:\s]+(\d{4}-\d{2}-\d{2})\b|\b(\d{4}-\d{2}-\d{2})[,:\s]+[A-Z][a-z]+\b)"
-)
+F2_EXEMPT_DECIDERS = ("Gilfoy", "Muskan")
+_EXEMPT_SUFFIX_RE = re.compile(r"\((Gilfoy|Muskan) (\d{4}-\d{2}-\d{2})\)$")
 
 
-def f2_exempt_error(val):
+def f2_exempt_error(val, today=None):
     """Return an error message if an f2_exempt manifest value is invalid, else None.
-    Must be a non-empty string naming who decided and containing a valid YYYY-MM-DD date."""
+    Must be a non-empty string with a reason ending in '(<Decider> YYYY-MM-DD)' where
+    Decider is Gilfoy or Muskan and the date is valid and not in the future."""
     if not isinstance(val, str) or not val.strip():
-        return "f2_exempt must be a non-empty string naming who decided and a YYYY-MM-DD date"
-    m = _EXEMPT_DECIDER_DATE_RE.search(val)
-    if not m:
-        return "f2_exempt must name who decided and include a YYYY-MM-DD date (e.g. 'reason (Gilfoy 2026-12-01)')"
-    day = m.group(1) or m.group(2)
+        return "f2_exempt must be a non-empty string ending with '(<Decider> YYYY-MM-DD)'"
+    s = val.strip()
+    m = _EXEMPT_SUFFIX_RE.search(s)
+    if not m or not re.search(r"[A-Za-z0-9]", s[:m.start()]):
+        return "f2_exempt must give a reason and end with '(Gilfoy YYYY-MM-DD)' or '(Muskan YYYY-MM-DD)'"
+    day = m.group(2)
     try:
-        dt.date.fromisoformat(day)
+        d = dt.date.fromisoformat(day)
     except ValueError:
         return "f2_exempt has an invalid date '%s'" % day
+    ref = today if today is not None else dt.datetime.now(_tz()).date()
+    if d > ref:
+        return "f2_exempt date '%s' is in the future (today is %s)" % (day, ref.isoformat())
     return None
+
+
+def waiver_changes(items, base_items):
+    """Return [(kind, path, val)] for each new or changed f2_exempt waiver compared to base_items."""
+    base = {it.get("path"): it.get("f2_exempt") for it in (base_items or []) if isinstance(it, dict) and it.get("path")}
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        path = it.get("path", "")
+        val = it.get("f2_exempt")
+        if val and base.get(path) != val:
+            out.append(("changed" if base.get(path) else "new", path, val))
+    return out
+
+
+def waiver_notice_lines(items, repo, base_ref=None, ci=None):
+    """Compare items against <base_ref>:manifest.json in repo and return warning lines.
+    Never fails silently: if base_ref is missing, all-zeros, or unreadable, returns a warning line."""
+    is_ci = bool(os.environ.get("GITHUB_ACTIONS")) if ci is None else bool(ci)
+    fmt = (lambda msg: "::warning file=manifest.json::" + msg) if is_ci else (lambda msg: "WARNING: " + msg)
+    ref = os.environ.get("SH_BASE_REF", "origin/main") if base_ref is None else base_ref
+    lines = []
+    if not ref or set(ref) == {"0"}:
+        lines.append(fmt("f2_exempt waiver notice: base ref '%s' is missing or all-zeros; falling back to origin/main" % ref))
+        ref = "origin/main"
+    try:
+        bm = subprocess.run(["git", "-C", repo, "show", ref + ":manifest.json"], capture_output=True, text=True)
+        if bm.returncode != 0:
+            lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable" % ref))
+            return lines
+        base_items = json.loads(bm.stdout)
+    except Exception as ex:
+        lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable (%s)" % (ref, ex.__class__.__name__)))
+        return lines
+    for kind, path, val in waiver_changes(items, base_items):
+        lines.append(fmt("%s f2_exempt waiver on %s: %s" % (kind, path, val)))
+    return lines
 
 
 def in_scope(test_date, cutoff=F2_CUTOFF):
     return bool(test_date) and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", test_date)) and test_date >= cutoff
 
 
-def tests(items, cutoff=F2_CUTOFF):
+def tests(items, cutoff=F2_CUTOFF, today=None):
     """{(grade, subject, test_date): [manifest paths]} for the tests F2 covers."""
     out = {}
     for it in items:
-        if it.get("f2_exempt"):
-            continue    # dated waiver, e.g. "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
+        if it.get("f2_exempt") and f2_exempt_error(it["f2_exempt"], today=today) is None:
+            continue    # valid dated waiver, e.g. "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
         if in_scope(it.get("test_date", ""), cutoff) and it.get("path"):
             out.setdefault((it.get("grade", ""), it.get("subject", ""), it["test_date"]), []).append(it["path"])
     return out

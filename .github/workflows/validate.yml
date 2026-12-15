@@ -13,7 +13,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check pages, manifest, folders, template, secrets, design standard, provenance (P1, P2)
-        run: python3 tools/validate.py
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            SH_BASE_REF="${{ github.event.pull_request.base.sha }}" python3 tools/validate.py
+          else
+            SH_BASE_REF="${{ github.event.before }}" python3 tools/validate.py
+          fi
       - name: Provenance public-rule tests (P1, P2, build rules, B7)
         run: python3 tools/test_provenance.py
       - name: Rule F2 (full mock before each real test; static check and check_f2.py on made-up fixtures)

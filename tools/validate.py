@@ -203,6 +203,10 @@ def main():
     for pg in sorted(content_pages - set(seen)):
         err("R3", f"{pg}: no manifest.json entry")
 
+    # Warning for any new or changed f2_exempt waiver compared with the base branch (never silent on missing base)
+    for line in F2.waiver_notice_lines(items, REPO):
+        print(line)
+
     # Provenance, public part (P1, P2); legacy pages only warn
     base_legacy = None
     try:

@@ -65,19 +65,29 @@ def _fmt(t):
     return t.astimezone(F._tz()).strftime("%Y-%m-%d %H:%M PT")
 
 
-def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
+def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None, prev_items=None):
     """Returns {status: [test names], "attempted": {test name: "yes"/"no"}}. page_html(path) -> plaintext html or None.
     Raises S.ScoresError when the scores repo cannot be read."""
     page_html = page_html or mirror_reader(os.environ.get("STUDY_HUB_SRC") or os.path.join(os.path.dirname(REPO), "study-hub-src"))
     S.check_access(write=False)
-    groups = F.tests(items)
+    today = now.astimezone(F._tz()).date()
+    groups = F.tests(items, today=today)
     files = S.tree("") if groups else []
     builds = F.build_times(files)
     built_at = {it.get("path"): F._iso(it.get("built_at")) for it in items if it.get("path")}
     res = {k: [] for k in STATUSES}
     res["attempted"] = {}
-    exempt = sum(1 for it in items if not it.get("f2_exempt") and it.get("test_date") and not F.in_scope(it["test_date"]))
-    waived = [it for it in items if it.get("f2_exempt")]
+    res["bad_waivers"] = []
+    waived = []
+    for it in items:
+        if "f2_exempt" in it:
+            fe = F.f2_exempt_error(it["f2_exempt"], today=today)
+            if fe is None:
+                waived.append(it)
+            else:
+                res["bad_waivers"].append((it.get("path", ""), fe))
+    valid_waived_paths = {it.get("path") for it in waived}
+    exempt = sum(1 for it in items if it.get("path") not in valid_waived_paths and it.get("test_date") and not F.in_scope(it["test_date"]))
     for (g, s, day), paths in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][1])):
         start = F.test_start(day, test_time)
         name = "%s %s %s" % (g, s, day)
@@ -134,6 +144,12 @@ def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
         sum(1 for v in res["attempted"].values() if v == "no"), F.F2_CUTOFF, exempt, len(waived)))
     for it in waived:
         out("           f2_exempt %s (%s): %s" % (it.get("path", ""), it.get("test_date") or "undated", it["f2_exempt"]))
+    res["new_waivers"] = F.waiver_changes(items, prev_items) if prev_items is not None else []
+    for kind, path, val in res["new_waivers"]:
+        label = "NEW WAIVER" if kind == "new" else "CHANGED WAIVER"
+        out("           %s %s: %s" % (label, path, val))
+    for path, fe in res["bad_waivers"]:
+        out("           BAD WAIVER %s: %s" % (path, fe))
     return res
 
 
@@ -143,6 +159,7 @@ def main(argv=None):
     ap.add_argument("--now", help="ISO time to judge at (default: now)")
     ap.add_argument("--test-time", default=F.F2_TEST_TIME, help="test start HH:MM, America/Los_Angeles")
     ap.add_argument("--manifest", default=os.path.join(REPO, "manifest.json"))
+    ap.add_argument("--prev-manifest", help="previous manifest.json to flag NEW WAIVER / CHANGED WAIVER entries")
     ap.add_argument("--src", default=os.environ.get("STUDY_HUB_SRC") or os.path.join(os.path.dirname(REPO), "study-hub-src"),
                     help="plaintext mirror (default $STUDY_HUB_SRC or ../study-hub-src)")
     a = ap.parse_args(argv)
@@ -151,6 +168,7 @@ def main(argv=None):
         now = now.replace(tzinfo=F._tz())
     try:
         items = json.load(open(a.manifest, encoding="utf-8"))
+        prev_items = json.load(open(a.prev_manifest, encoding="utf-8")) if a.prev_manifest else None
     except (OSError, ValueError) as ex:
         print("F2 CHECK FAILED: cannot read the manifest (%s)" % ex.__class__.__name__)
         return 2
@@ -168,14 +186,14 @@ def main(argv=None):
             print("F2 CHECK DID NOT RUN: no prediction records (G3/*/*/*-prediction.json) were found in %s. "
                   "The scores folder path is likely wrong" % scores_folder(), file=sys.stderr)
             return 2
-        res = run(items, now, a.test_time, page_html=mirror_reader(a.src))
+        res = run(items, now, a.test_time, page_html=mirror_reader(a.src), prev_items=prev_items)
     except S.ScoresError as ex:
         print("F2 CHECK DID NOT RUN: %s" % ex)
         return 2
     except Exception as ex:   # network trouble outside sh_scores' own handling
         print("F2 CHECK DID NOT RUN: cannot reach study-hub-scores (%s)" % ex.__class__.__name__)
         return 2
-    if a.strict and (res["MISSING"] or res["LATE"]):
+    if a.strict and (res["MISSING"] or res["LATE"] or res["bad_waivers"]):
         return 1
     return 0
 
