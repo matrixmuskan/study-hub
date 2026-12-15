@@ -76,6 +76,26 @@ check("older page plus a new page with no full mock fails", len(e) == 1)
 e, w = static([("XX", "A", "2026-11-05")], {})
 check("a page that is not staged is left to R3/R10", e == [] and w == [])
 
+# --- f2_exempt waiver (static + R3 validation) ---
+exempt_item = dict(items(("LA", "Ch8", "2026-12-07"))[0], f2_exempt="NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)")
+e, w = F.static_problems([exempt_item], lambda p: {"G3/LA/Ch8/": page([quiz("game")])}.get(p))
+check("dated f2_exempt entry with no full mock passes static F2", e == [] and w == [])
+e, w = F.static_problems(items(("LA", "Ch8", "2026-12-07")), lambda p: {"G3/LA/Ch8/": page([quiz("game")])}.get(p))
+check("same dated entry without f2_exempt fails static F2", len(e) == 1 and "G3/LA/Ch8/" in e[0])
+
+check("f2_exempt R3: good value with (Name YYYY-MM-DD) passes",
+      F.f2_exempt_error("NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)") is None)
+check("f2_exempt R3: good value with comma passes",
+      F.f2_exempt_error("No F2 duty (Gilfoy, 2026-12-01)") is None)
+check("f2_exempt R3: good value with date before name passes",
+      F.f2_exempt_error("2026-12-01 Gilfoy: no F2 duty") is None)
+check("f2_exempt R3: empty string fails", F.f2_exempt_error("") is not None)
+check("f2_exempt R3: non-string fails", F.f2_exempt_error(True) is not None)
+check("f2_exempt R3: missing date fails", F.f2_exempt_error("NTS chapter quiz (Gilfoy)") is not None)
+check("f2_exempt R3: date only (no decider) fails", F.f2_exempt_error("2026-12-01") is not None)
+check("f2_exempt R3: reason + date without decider name fails", F.f2_exempt_error("no F2 duty 2026-12-01") is not None)
+check("f2_exempt R3: invalid calendar date fails", F.f2_exempt_error("NTS chapter quiz (Gilfoy 2026-99-99)") is not None)
+
 # --- timing (coach duty: page and prediction ready 24 hours before) ---
 day = "2026-11-05"
 start = F.test_start(day)
@@ -139,8 +159,11 @@ try:
     rows = [("XX", "Pass", "2026-11-05"), ("XX", "Pass2", "2026-11-05"), ("XX", "Late", "2026-11-06"),
             ("XX", "NoPred", "2026-11-07"), ("XX", "Meta", "2026-11-08"), ("XX", "Mini", "2026-11-09"),
             ("XX", "LatePage", "2026-11-12"), ("XX", "EarlyBuild", "2026-11-13"), ("XX", "Future", "2026-11-30"),
-            ("XX", "Exempt", "2026-11-04"), ("XX", "NoDate", "")]
+            ("XX", "Exempt", "2026-11-04"), ("XX", "Waived", "2026-11-10"), ("XX", "NoDate", "")]
     man = items(*rows)
+    for it in man:
+        if it["path"] == "G3/XX/Waived/":
+            it["f2_exempt"] = "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
     built = {"Pass": "2026-11-01T10:00:00-07:00", "Pass2": "2026-11-01T10:00:00-07:00", "Late": "2026-11-01T10:00:00-07:00",
              "NoPred": "2026-11-01T10:00:00-07:00", "Meta": "2026-11-06T09:00:00-08:00", "Mini": "2026-11-01T10:00:00-07:00",
              "LatePage": "2026-11-11T10:00:00-08:00", "EarlyBuild": "2026-11-12T09:00:00-08:00",
@@ -192,6 +215,9 @@ try:
                                                        (l.split()[0] for l in txt.splitlines() if l and not l.startswith((" ", "INFO", "F2 totals")))))
     check("check_f2: exempt and undated entries are not judged",
           "2026-11-04 " not in txt and "exempt (before 2026-11-05): 1" in txt)
+    check("check_f2: f2_exempt entry is skipped and reported with reason",
+          "G3 XX 2026-11-10" not in txt and "f2_exempt: 1" in txt
+          and "f2_exempt G3/XX/Waived/ (2026-11-10): NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)" in txt)
     check("check_f2: prints the page, the prediction path and an escalation line naming the cause",
           "G3/XX/Pass2/2026-11-03T200000-prediction.json" in txt and "coach failure (no prediction)" in txt
           and "coach failure (no full mock page that logs)" in txt and "Basy escalates to Gilfoy" in txt)

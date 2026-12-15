@@ -76,7 +76,8 @@ def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
     built_at = {it.get("path"): F._iso(it.get("built_at")) for it in items if it.get("path")}
     res = {k: [] for k in STATUSES}
     res["attempted"] = {}
-    exempt = sum(1 for it in items if it.get("test_date") and not F.in_scope(it["test_date"]))
+    exempt = sum(1 for it in items if not it.get("f2_exempt") and it.get("test_date") and not F.in_scope(it["test_date"]))
+    waived = [it for it in items if it.get("f2_exempt")]
     for (g, s, day), paths in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][1])):
         start = F.test_start(day, test_time)
         name = "%s %s %s" % (g, s, day)
@@ -128,9 +129,11 @@ def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
         out("INFO     %s attempted: %s (%d full mock attempt file%s before the test; not a coach failure)%s" % (
             name, att, len(attempts), "" if len(attempts) == 1 else "s",
             "" if attempts or not ready else "; compare the real result with the prediction"))
-    out("F2 totals: %s; attempted no %d; exempt (before %s): %d manifest entries" % (
+    out("F2 totals: %s; attempted no %d; exempt (before %s): %d, f2_exempt: %d manifest entries" % (
         ", ".join("%s %d" % (k, len(res[k])) for k in STATUSES),
-        sum(1 for v in res["attempted"].values() if v == "no"), F.F2_CUTOFF, exempt))
+        sum(1 for v in res["attempted"].values() if v == "no"), F.F2_CUTOFF, exempt, len(waived)))
+    for it in waived:
+        out("           f2_exempt %s (%s): %s" % (it.get("path", ""), it.get("test_date") or "undated", it["f2_exempt"]))
     return res
 
 

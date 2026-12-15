@@ -101,6 +101,27 @@ def page_prediction(html):
     return any(is_full_mock(q) and prediction_value(q.get("prediction")) for q in d.get("quizzes") or [])
 
 
+_EXEMPT_DECIDER_DATE_RE = re.compile(
+    r"(?:\b[A-Z][a-z]+[,:\s]+(\d{4}-\d{2}-\d{2})\b|\b(\d{4}-\d{2}-\d{2})[,:\s]+[A-Z][a-z]+\b)"
+)
+
+
+def f2_exempt_error(val):
+    """Return an error message if an f2_exempt manifest value is invalid, else None.
+    Must be a non-empty string naming who decided and containing a valid YYYY-MM-DD date."""
+    if not isinstance(val, str) or not val.strip():
+        return "f2_exempt must be a non-empty string naming who decided and a YYYY-MM-DD date"
+    m = _EXEMPT_DECIDER_DATE_RE.search(val)
+    if not m:
+        return "f2_exempt must name who decided and include a YYYY-MM-DD date (e.g. 'reason (Gilfoy 2026-12-01)')"
+    day = m.group(1) or m.group(2)
+    try:
+        dt.date.fromisoformat(day)
+    except ValueError:
+        return "f2_exempt has an invalid date '%s'" % day
+    return None
+
+
 def in_scope(test_date, cutoff=F2_CUTOFF):
     return bool(test_date) and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", test_date)) and test_date >= cutoff
 
@@ -109,6 +130,8 @@ def tests(items, cutoff=F2_CUTOFF):
     """{(grade, subject, test_date): [manifest paths]} for the tests F2 covers."""
     out = {}
     for it in items:
+        if it.get("f2_exempt"):
+            continue    # dated waiver, e.g. "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
         if in_scope(it.get("test_date", ""), cutoff) and it.get("path"):
             out.setdefault((it.get("grade", ""), it.get("subject", ""), it["test_date"]), []).append(it["path"])
     return out
