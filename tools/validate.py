@@ -190,6 +190,10 @@ def main():
             err("R3", f"manifest entry {i}: grade or subject does not match path '{path}'")
         if it.get("test_date") and not re.match(r"^\d{4}-\d{2}-\d{2}$", it["test_date"]):
             err("R3", f"manifest entry {i}: test_date must be YYYY-MM-DD or empty")
+        if "f2_exempt" in it:
+            fe = F2.f2_exempt_error(it["f2_exempt"])
+            if fe:
+                err("R3", f"manifest entry {i}: {fe}")
         page = path + "index.html"
         if page in seen:
             err("R3", f"manifest entries {seen[page]} and {i} have the same path")
