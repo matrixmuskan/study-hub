@@ -1067,5 +1067,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-11T19:32:25-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 12 (Where Was Mama?)",
+    "path": "G3/LA/Number-the-Stars-Ch12/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "7943e9d052945c98884118031e7c82abbb393cab974b57be9b5760e91f7f5ec7",
+    "n_sources": 28,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-14T19:34:44-08:00"
   }
 ]
