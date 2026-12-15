@@ -203,5 +203,13 @@ function runSH(doc, nowIso) {
   ok(list.children[0].getAttribute('data-title') === 'Undated' && list.children[1].getAttribute('data-title') === 'Past', 'sorts after DOMContentLoaded fires');
 }
 
+// 4. CSS: .sh-row[hidden]{display:none} overrides .sh-row{display:flex} so filtered-out rows actually hide
+{
+  const css = fs.readFileSync(path.join(__dirname, '..', 'assets', 'css', 'sh.css'), 'utf8');
+  const flexIdx = css.search(/\.sh-row\s*\{[^}]*display\s*:\s*flex/);
+  const hiddenIdx = css.search(/\.sh-row\[hidden\]\s*\{[^}]*display\s*:\s*none/);
+  ok(flexIdx >= 0 && hiddenIdx > flexIdx, 'sh.css sets .sh-row[hidden]{display:none} after .sh-row{display:flex}');
+}
+
 console.log('sh dates test: ' + bad + ' failed');
 process.exitCode = bad ? 1 : 0;
