@@ -1082,5 +1082,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-14T19:34:44-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 13 (Run! As Fast As You Can!)",
+    "path": "G3/LA/Number-the-Stars-Ch13/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "5f6f2c9f3b28abc1b887a88992ab7174a352a549e5c5441e460a70f53c953806",
+    "n_sources": 27,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-15T09:45:20-08:00"
   }
 ]
