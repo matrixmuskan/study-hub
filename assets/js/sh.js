@@ -41,12 +41,20 @@ var SH=(function(){
       })});
     });
   }
-  /* Dates: mark rows as soon or past from data-date (YYYY-MM-DD), using the device date */
+  /* Dates: mark rows as soon or past from data-date (YYYY-MM-DD), using the device date; move past rows after upcoming and undated rows */
   function dates(){
     var t=new Date();t.setHours(0,0,0,0);
     $$('[data-date]').forEach(function(r){var d=r.getAttribute('data-date');if(!d){r.setAttribute('data-when','none');return}
       var x=new Date(d+'T00:00:00');var past=x<t;r.setAttribute('data-when',past?'past':'soon');
       var c=$('.sh-chip',r);if(c&&!past){c.classList.add('sh-chip--soon')}});
+    $$('.sh-list').forEach(function(l){
+      var past=[];
+      Array.prototype.slice.call(l.children).forEach(function(item){
+        var r=item.hasAttribute&&item.hasAttribute('data-when')?item:$('[data-when]',item);
+        if(r&&r.getAttribute('data-when')==='past')past.push(item);
+      });
+      past.forEach(function(item){l.appendChild(item)});
+    });
     $$('.sh-hide-past').forEach(function(l){var any=$$('[data-when="soon"]',l).length>0;var em=l.parentNode.querySelector('[data-sh-empty]');if(em)em.hidden=any});
   }
   var io=null;
@@ -207,5 +215,5 @@ var SH=(function(){
     }catch(e){}
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-  return {quiz:quiz,tabs:tabs,reveal:reveal,esc:esc};
+  return {quiz:quiz,tabs:tabs,dates:dates,reveal:reveal,esc:esc};
 })();
