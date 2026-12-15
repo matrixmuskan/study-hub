@@ -101,37 +101,55 @@ def page_prediction(html):
     return any(is_full_mock(q) and prediction_value(q.get("prediction")) for q in d.get("quizzes") or [])
 
 
-_EXEMPT_DECIDER_DATE_RE = re.compile(
-    r"(?:\b[A-Z][a-z]+[,:\s]+(\d{4}-\d{2}-\d{2})\b|\b(\d{4}-\d{2}-\d{2})[,:\s]+[A-Z][a-z]+\b)"
-)
+F2_EXEMPT_DECIDERS = ("Gilfoy", "Muskan")
+_EXEMPT_SUFFIX_RE = re.compile(r"\((Gilfoy|Muskan) (\d{4}-\d{2}-\d{2})\)$")
 
 
-def f2_exempt_error(val):
+def f2_exempt_error(val, today=None):
     """Return an error message if an f2_exempt manifest value is invalid, else None.
-    Must be a non-empty string naming who decided and containing a valid YYYY-MM-DD date."""
+    Must be a non-empty string with a reason ending in '(<Decider> YYYY-MM-DD)' where
+    Decider is Gilfoy or Muskan and the date is valid and not in the future."""
     if not isinstance(val, str) or not val.strip():
-        return "f2_exempt must be a non-empty string naming who decided and a YYYY-MM-DD date"
-    m = _EXEMPT_DECIDER_DATE_RE.search(val)
-    if not m:
-        return "f2_exempt must name who decided and include a YYYY-MM-DD date (e.g. 'reason (Gilfoy 2026-12-01)')"
-    day = m.group(1) or m.group(2)
+        return "f2_exempt must be a non-empty string ending with '(<Decider> YYYY-MM-DD)'"
+    s = val.strip()
+    m = _EXEMPT_SUFFIX_RE.search(s)
+    if not m or not s[:m.start()].strip():
+        return "f2_exempt must give a reason and end with '(Gilfoy YYYY-MM-DD)' or '(Muskan YYYY-MM-DD)'"
+    day = m.group(2)
     try:
-        dt.date.fromisoformat(day)
+        d = dt.date.fromisoformat(day)
     except ValueError:
         return "f2_exempt has an invalid date '%s'" % day
+    ref = today if today is not None else dt.datetime.now(_tz()).date()
+    if d > ref:
+        return "f2_exempt date '%s' is in the future (today is %s)" % (day, ref.isoformat())
     return None
+
+
+def waiver_changes(items, base_items):
+    """Return [(kind, path, val)] for each new or changed f2_exempt waiver compared to base_items."""
+    base = {it.get("path"): it.get("f2_exempt") for it in (base_items or []) if isinstance(it, dict) and it.get("path")}
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        path = it.get("path", "")
+        val = it.get("f2_exempt")
+        if val and base.get(path) != val:
+            out.append(("changed" if base.get(path) else "new", path, val))
+    return out
 
 
 def in_scope(test_date, cutoff=F2_CUTOFF):
     return bool(test_date) and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", test_date)) and test_date >= cutoff
 
 
-def tests(items, cutoff=F2_CUTOFF):
+def tests(items, cutoff=F2_CUTOFF, today=None):
     """{(grade, subject, test_date): [manifest paths]} for the tests F2 covers."""
     out = {}
     for it in items:
-        if it.get("f2_exempt"):
-            continue    # dated waiver, e.g. "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
+        if it.get("f2_exempt") and f2_exempt_error(it["f2_exempt"], today=today) is None:
+            continue    # valid dated waiver, e.g. "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
         if in_scope(it.get("test_date", ""), cutoff) and it.get("path"):
             out.setdefault((it.get("grade", ""), it.get("subject", ""), it["test_date"]), []).append(it["path"])
     return out

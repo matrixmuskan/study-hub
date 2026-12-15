@@ -203,6 +203,21 @@ def main():
     for pg in sorted(content_pages - set(seen)):
         err("R3", f"{pg}: no manifest.json entry")
 
+    # Notice for any new or changed f2_exempt waiver compared with the base branch
+    try:
+        base_ref = os.environ.get("SH_BASE_REF", "origin/main")
+        bm = subprocess.run(["git", "-C", REPO, "show", base_ref + ":manifest.json"],
+                            capture_output=True, text=True)
+        if bm.returncode == 0:
+            for kind, path, val in F2.waiver_changes(items, json.loads(bm.stdout)):
+                msg = f"{kind} f2_exempt waiver on {path}: {val}"
+                if os.environ.get("GITHUB_ACTIONS"):
+                    print(f"::notice file=manifest.json::{msg}")
+                else:
+                    print(f"NOTICE: {msg}")
+    except Exception:
+        pass
+
     # Provenance, public part (P1, P2); legacy pages only warn
     base_legacy = None
     try:

@@ -70,14 +70,24 @@ def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
     Raises S.ScoresError when the scores repo cannot be read."""
     page_html = page_html or mirror_reader(os.environ.get("STUDY_HUB_SRC") or os.path.join(os.path.dirname(REPO), "study-hub-src"))
     S.check_access(write=False)
-    groups = F.tests(items)
+    today = now.astimezone(F._tz()).date()
+    groups = F.tests(items, today=today)
     files = S.tree("") if groups else []
     builds = F.build_times(files)
     built_at = {it.get("path"): F._iso(it.get("built_at")) for it in items if it.get("path")}
     res = {k: [] for k in STATUSES}
     res["attempted"] = {}
-    exempt = sum(1 for it in items if not it.get("f2_exempt") and it.get("test_date") and not F.in_scope(it["test_date"]))
-    waived = [it for it in items if it.get("f2_exempt")]
+    res["bad_waivers"] = []
+    waived = []
+    for it in items:
+        if "f2_exempt" in it:
+            fe = F.f2_exempt_error(it["f2_exempt"], today=today)
+            if fe is None:
+                waived.append(it)
+            else:
+                res["bad_waivers"].append((it.get("path", ""), fe))
+    valid_waived_paths = {it.get("path") for it in waived}
+    exempt = sum(1 for it in items if it.get("path") not in valid_waived_paths and it.get("test_date") and not F.in_scope(it["test_date"]))
     for (g, s, day), paths in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][1])):
         start = F.test_start(day, test_time)
         name = "%s %s %s" % (g, s, day)
@@ -134,6 +144,8 @@ def run(items, now, test_time=F.F2_TEST_TIME, out=print, page_html=None):
         sum(1 for v in res["attempted"].values() if v == "no"), F.F2_CUTOFF, exempt, len(waived)))
     for it in waived:
         out("           f2_exempt %s (%s): %s" % (it.get("path", ""), it.get("test_date") or "undated", it["f2_exempt"]))
+    for path, fe in res["bad_waivers"]:
+        out("           BAD WAIVER %s: %s" % (path, fe))
     return res
 
 
@@ -175,7 +187,7 @@ def main(argv=None):
     except Exception as ex:   # network trouble outside sh_scores' own handling
         print("F2 CHECK DID NOT RUN: cannot reach study-hub-scores (%s)" % ex.__class__.__name__)
         return 2
-    if a.strict and (res["MISSING"] or res["LATE"]):
+    if a.strict and (res["MISSING"] or res["LATE"] or res["bad_waivers"]):
         return 1
     return 0
 

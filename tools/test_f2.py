@@ -77,24 +77,49 @@ e, w = static([("XX", "A", "2026-11-05")], {})
 check("a page that is not staged is left to R3/R10", e == [] and w == [])
 
 # --- f2_exempt waiver (static + R3 validation) ---
+ref_today = dt.date(2026, 12, 15)
 exempt_item = dict(items(("LA", "Ch8", "2026-12-07"))[0], f2_exempt="NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)")
 e, w = F.static_problems([exempt_item], lambda p: {"G3/LA/Ch8/": page([quiz("game")])}.get(p))
 check("dated f2_exempt entry with no full mock passes static F2", e == [] and w == [])
 e, w = F.static_problems(items(("LA", "Ch8", "2026-12-07")), lambda p: {"G3/LA/Ch8/": page([quiz("game")])}.get(p))
 check("same dated entry without f2_exempt fails static F2", len(e) == 1 and "G3/LA/Ch8/" in e[0])
+bad_exempt_item = dict(items(("LA", "Ch8", "2026-12-07"))[0], f2_exempt="Booky 2026-12-01")
+e, w = F.static_problems([bad_exempt_item], lambda p: {"G3/LA/Ch8/": page([quiz("game")])}.get(p))
+check("dated entry with invalid f2_exempt is NOT skipped by static F2", len(e) == 1 and "G3/LA/Ch8/" in e[0])
 
-check("f2_exempt R3: good value with (Name YYYY-MM-DD) passes",
-      F.f2_exempt_error("NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)") is None)
-check("f2_exempt R3: good value with comma passes",
-      F.f2_exempt_error("No F2 duty (Gilfoy, 2026-12-01)") is None)
-check("f2_exempt R3: good value with date before name passes",
-      F.f2_exempt_error("2026-12-01 Gilfoy: no F2 duty") is None)
-check("f2_exempt R3: empty string fails", F.f2_exempt_error("") is not None)
-check("f2_exempt R3: non-string fails", F.f2_exempt_error(True) is not None)
-check("f2_exempt R3: missing date fails", F.f2_exempt_error("NTS chapter quiz (Gilfoy)") is not None)
-check("f2_exempt R3: date only (no decider) fails", F.f2_exempt_error("2026-12-01") is not None)
-check("f2_exempt R3: reason + date without decider name fails", F.f2_exempt_error("no F2 duty 2026-12-01") is not None)
-check("f2_exempt R3: invalid calendar date fails", F.f2_exempt_error("NTS chapter quiz (Gilfoy 2026-99-99)") is not None)
+check("f2_exempt R3: good value with (Gilfoy YYYY-MM-DD) passes",
+      F.f2_exempt_error("NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)", today=ref_today) is None)
+check("f2_exempt R3: good value with (Muskan YYYY-MM-DD) passes",
+      F.f2_exempt_error("No F2 duty (Muskan 2026-12-15)", today=ref_today) is None)
+check("f2_exempt R3: empty string fails", F.f2_exempt_error("", today=ref_today) is not None)
+check("f2_exempt R3: non-string fails", F.f2_exempt_error(True, today=ref_today) is not None)
+check("f2_exempt R3: missing reason before (Gilfoy YYYY-MM-DD) fails",
+      F.f2_exempt_error("(Gilfoy 2026-12-01)", today=ref_today) is not None)
+check("f2_exempt R3: unparenthesized 'Quiz 2026-12-01' fails",
+      F.f2_exempt_error("Quiz 2026-12-01", today=ref_today) is not None)
+check("f2_exempt R3: unauthorized decider 'Booky 2026-12-01' fails",
+      F.f2_exempt_error("Booky 2026-12-01", today=ref_today) is not None)
+check("f2_exempt R3: unauthorized decider in parens '(Booky 2026-12-01)' fails",
+      F.f2_exempt_error("NTS quiz (Booky 2026-12-01)", today=ref_today) is not None)
+check("f2_exempt R3: missing date fails", F.f2_exempt_error("NTS chapter quiz (Gilfoy)", today=ref_today) is not None)
+check("f2_exempt R3: date only fails", F.f2_exempt_error("2026-12-01", today=ref_today) is not None)
+check("f2_exempt R3: invalid calendar date fails",
+      F.f2_exempt_error("NTS chapter quiz (Gilfoy 2026-99-99)", today=ref_today) is not None)
+check("f2_exempt R3: future date fails",
+      F.f2_exempt_error("NTS chapter quiz (Gilfoy 2026-12-16)", today=ref_today) is not None)
+check("f2_exempt R3: trailing text after parens fails",
+      F.f2_exempt_error("NTS quiz (Gilfoy 2026-12-01) extra", today=ref_today) is not None)
+
+# --- waiver_changes (PR CI notice) ---
+base_m = [{"path": "G3/LA/Ch8/", "f2_exempt": "NTS quiz (Gilfoy 2026-12-01)"}, {"path": "G3/LA/Ch9/"}]
+head_m = [{"path": "G3/LA/Ch8/", "f2_exempt": "NTS quiz updated (Muskan 2026-12-02)"},
+          {"path": "G3/LA/Ch9/", "f2_exempt": "NTS quiz (Gilfoy 2026-12-01)"}]
+check("waiver_changes detects new and changed waivers",
+      F.waiver_changes(head_m, base_m) == [
+          ("changed", "G3/LA/Ch8/", "NTS quiz updated (Muskan 2026-12-02)"),
+          ("new", "G3/LA/Ch9/", "NTS quiz (Gilfoy 2026-12-01)"),
+      ])
+check("waiver_changes is empty when unchanged", F.waiver_changes(base_m, base_m) == [])
 
 # --- timing (coach duty: page and prediction ready 24 hours before) ---
 day = "2026-11-05"
@@ -163,7 +188,7 @@ try:
     man = items(*rows)
     for it in man:
         if it["path"] == "G3/XX/Waived/":
-            it["f2_exempt"] = "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
+            it["f2_exempt"] = "NTS chapter quiz: no F2 duty (Gilfoy 2026-11-01)"
     built = {"Pass": "2026-11-01T10:00:00-07:00", "Pass2": "2026-11-01T10:00:00-07:00", "Late": "2026-11-01T10:00:00-07:00",
              "NoPred": "2026-11-01T10:00:00-07:00", "Meta": "2026-11-06T09:00:00-08:00", "Mini": "2026-11-01T10:00:00-07:00",
              "LatePage": "2026-11-11T10:00:00-08:00", "EarlyBuild": "2026-11-12T09:00:00-08:00",
@@ -217,7 +242,7 @@ try:
           "2026-11-04 " not in txt and "exempt (before 2026-11-05): 1" in txt)
     check("check_f2: f2_exempt entry is skipped and reported with reason",
           "G3 XX 2026-11-10" not in txt and "f2_exempt: 1" in txt
-          and "f2_exempt G3/XX/Waived/ (2026-11-10): NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)" in txt)
+          and "f2_exempt G3/XX/Waived/ (2026-11-10): NTS chapter quiz: no F2 duty (Gilfoy 2026-11-01)" in txt)
     check("check_f2: prints the page, the prediction path and an escalation line naming the cause",
           "G3/XX/Pass2/2026-11-03T200000-prediction.json" in txt and "coach failure (no prediction)" in txt
           and "coach failure (no full mock page that logs)" in txt and "Basy escalates to Gilfoy" in txt)
@@ -238,6 +263,15 @@ try:
     with redirect_stdout(io.StringIO()):
         rc_ok = C.main(["--strict", "--manifest", ok_man, "--src", mirror, "--now", "2026-11-14T00:00:00-08:00"])
     check("check_f2 --strict exits 0 when every test passes, even with attempted: no", rc_ok == 0)
+    bad_waiver_man = os.path.join(tmp, "bad_waiver.json")
+    bw_items = [it for it in man if it["test_date"] == "2026-11-05"] + [
+        dict(items(("XX", "BadWaiver", ""))[0], f2_exempt="Booky 2026-11-01")
+    ]
+    json.dump(bw_items, open(bad_waiver_man, "w"))
+    with redirect_stdout(io.StringIO()) as bo:
+        rc_bw = C.main(["--strict", "--manifest", bad_waiver_man, "--src", mirror, "--now", "2026-11-14T00:00:00-08:00"])
+    check("check_f2 --strict exits 1 and prints BAD WAIVER on an invalid f2_exempt",
+          rc_bw == 1 and "BAD WAIVER G3/XX/BadWaiver/:" in bo.getvalue())
     with redirect_stdout(io.StringIO()) as o:
         rc_nosrc = C.main(["--manifest", ok_man, "--src", os.path.join(tmp, "nope")])
     check("check_f2 with no mirror exits 2 with 'DID NOT RUN'", rc_nosrc == 2 and "DID NOT RUN" in o.getvalue())
