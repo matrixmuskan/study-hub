@@ -1103,5 +1103,20 @@
     "n_questions": 20,
     "n_retests": 0,
     "built_at": "2026-12-15T09:45:20-08:00"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 14 (On the Dark Path)",
+    "path": "G3/LA/Number-the-Stars-Ch14/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "d4eba39403cafadf2c50759791fb48ad167417e0bd6f20807c7996113dd03451",
+    "n_sources": 28,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-16T09:34:39-08:00"
   }
 ]
