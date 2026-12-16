@@ -10,10 +10,10 @@ a later CSS rule.
 Browser: Playwright's Chromium, else google-chrome. Usage: python3 tools/test_hub_browser.py
 """
 import datetime as dt, os, re, shutil, sys, tempfile
-from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_index as B
 import sh_lib as L
+import sh_netguard
 
 bad = 0
 
@@ -89,22 +89,6 @@ def launch_chrome(pw):
         return pw.chromium.launch(executable_path=chrome)
 
 
-def offline_context(br, **kwargs):
-    blocked = []
-    ctx = br.new_context(**kwargs)
-
-    def handle(route):
-        url = route.request.url
-        if urlparse(url).scheme in ("file", "data", "blob"):
-            route.continue_()
-        else:
-            blocked.append(url)
-            route.abort()
-
-    ctx.route("**/*", handle)
-    return ctx, blocked
-
-
 def main():
     from playwright.sync_api import sync_playwright
     d = tempfile.mkdtemp(prefix="sh-hub-browser.")
@@ -131,7 +115,8 @@ def main():
 
         with sync_playwright() as pw:
             br = launch_chrome(pw)
-            ctx, blocked = offline_context(br)
+            ctx = br.new_context()
+            guard = sh_netguard.install_local_only(ctx, allow_loopback=False, allow_file=True)
 
             pg = ctx.new_page()
             errs = []
@@ -166,8 +151,8 @@ def main():
             pg_net.goto("file://" + net_path)
             fetch_res = pg_net.evaluate("() => window.__fetchResult")
             check("offline context self-check: non-local https request is aborted and counted",
-                  fetch_res == "aborted" and "https://example.invalid/" in blocked,
-                  "result=%r blocked=%r" % (fetch_res, blocked))
+                  fetch_res == "aborted" and guard.total >= 1 and guard.hosts.get("example.invalid", 0) >= 1,
+                  "result=%r total=%d hosts=%r" % (fetch_res, guard.total, guard.hosts))
             pg_net.close()
 
             ctx.close()
