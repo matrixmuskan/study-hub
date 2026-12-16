@@ -29,10 +29,12 @@ jobs:
         run: node tools/test_spellguard.js
       - name: Hub runtime date sorting, filters, and hidden-row CSS
         run: node tools/test_sh_dates.js
-      - name: Retry loop (wrong-only rounds, locked questions, round logging, R14), headless Chrome, made-up fixture
+      - name: Install Playwright and Chromium
         run: |
-          pip install -q playwright
-          python3 tools/test_retry_loop.py
+          pip install -q playwright==1.66.0
+          python -m playwright install --with-deps chromium
+      - name: Retry loop (wrong-only rounds, locked questions, round logging, R14), headless Chrome, made-up fixture
+        run: python3 tools/test_retry_loop.py
       - name: Question pictures on their question (img field, retry, R16, browsercheck), headless Chrome, made-up fixture
         run: python3 tools/test_quiz_img.py
       - name: Hub filter hides rows in headless Chrome (.sh-row[hidden] computed display, negative self-tests)
@@ -67,7 +69,7 @@ jobs:
           pip install -q cryptography
           # publish.sh runs the browser check on the changed page; without playwright it skips it in CI and
           # test_publish.sh fails ("browser check: 1 changed page(s)" missing). The runner's google-chrome is used.
-          pip install -q playwright
+          pip install -q playwright==1.66.0
       - name: Shared checkout stays on main (R15, publish.sh branch guard, throwaway clone)
         run: tools/test_branch_guard.sh
       - name: Token-only rebuild exemption (made-up pages and tokens, throwaway git repo)

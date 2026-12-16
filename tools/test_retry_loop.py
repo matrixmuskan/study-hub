@@ -13,6 +13,7 @@ Also: rule R13 and rule R14 on the fixture page, and R14 payload cases (older sc
 Browser: Playwright's Chromium, else /usr/bin/google-chrome. Usage: python3 tools/test_retry_loop.py
 """
 import base64, json, os, sys, tempfile, shutil
+from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sh_lib as L
 import sh_typed as T
@@ -90,7 +91,9 @@ def main():
                 br = pw.chromium.launch()
             except Exception:
                 br = pw.chromium.launch(executable_path="/usr/bin/google-chrome")
-            pg = br.new_page()
+            ctx = br.new_context()
+            ctx.route("**/*", lambda route: route.continue_() if urlparse(route.request.url).scheme in ("file", "data", "blob") else route.abort())
+            pg = ctx.new_page()
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.add_init_script(STUB)
@@ -137,7 +140,7 @@ def main():
             keys = pg.evaluate("() => ({local: Object.keys(localStorage), session: Object.keys(sessionStorage)})")
             check("no new storage keys (only the logger queue shlog_queue; no sessionStorage)",
                   set(keys["local"]) <= {"shlog_queue"} and not keys["session"], json.dumps(keys))
-            pg2 = br.new_page(); pg2.add_init_script(STUB); pg2.goto(url)
+            pg2 = ctx.new_page(); pg2.add_init_script(STUB); pg2.goto(url)
             pg2.wait_for_selector("#quiz-0 .sh-opt", state="attached")
             st2 = pg2.evaluate(LOCKS, 0)
             check("reload mid-loop starts over (round 1, nothing locked, nothing picked)",
@@ -206,6 +209,7 @@ def main():
                   all(not RD.payload_problems(p) for p in pl)
                   and all(b.get("committer", {}).get("name") == "Study Hub Bot" for b in pg.evaluate("() => window.__puts")))
             check("no script errors", not errs, "; ".join(errs[:3]))
+            ctx.close()
             br.close()
     finally:
         shutil.rmtree(d, ignore_errors=True)

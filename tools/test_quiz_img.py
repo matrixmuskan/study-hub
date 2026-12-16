@@ -14,6 +14,7 @@ Builds throwaway pages with sh_page.build() (made-up questions, two tiny generat
 Browser: Playwright's Chromium, else /usr/bin/google-chrome. Usage: python3 tools/test_quiz_img.py
 """
 import base64, json, os, struct, subprocess, sys, tempfile, zlib
+from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sh_lib as L
 import sh_page as SP
@@ -114,7 +115,9 @@ def main():
             br = pw.chromium.launch()
         except Exception:
             br = pw.chromium.launch(executable_path="/usr/bin/google-chrome")
-        pg = br.new_page(viewport={"width": 390, "height": 844})
+        ctx = br.new_context(viewport={"width": 390, "height": 844})
+        ctx.route("**/*", lambda route: route.continue_() if urlparse(route.request.url).scheme in ("file", "data", "blob") else route.abort())
+        pg = ctx.new_page()
         pg.goto("file://" + page_path)
         pg.wait_for_timeout(400)
         st = pg.evaluate("""() => { const q = document.getElementById('quiz-0-q0'), q2 = document.getElementById('quiz-0-q1');
@@ -153,6 +156,7 @@ def main():
               and rt["q2locked"] and rt["imgs"] == 1, str(rt))
         if os.environ.get("SH_QIMG_SHOT"):
             pg.screenshot(path=os.environ["SH_QIMG_SHOT"])
+        ctx.close()
         br.close()
 
     # browsercheck
