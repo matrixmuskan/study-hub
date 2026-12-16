@@ -10,6 +10,7 @@ a later CSS rule.
 Browser: Playwright's Chromium, else google-chrome. Usage: python3 tools/test_hub_browser.py
 """
 import datetime as dt, os, re, shutil, sys, tempfile
+from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_index as B
 import sh_lib as L
@@ -88,6 +89,22 @@ def launch_chrome(pw):
         return pw.chromium.launch(executable_path=chrome)
 
 
+def offline_context(br, **kwargs):
+    blocked = []
+    ctx = br.new_context(**kwargs)
+
+    def handle(route):
+        url = route.request.url
+        if urlparse(url).scheme in ("file", "data", "blob"):
+            route.continue_()
+        else:
+            blocked.append(url)
+            route.abort()
+
+    ctx.route("**/*", handle)
+    return ctx, blocked
+
+
 def main():
     from playwright.sync_api import sync_playwright
     d = tempfile.mkdtemp(prefix="sh-hub-browser.")
@@ -105,10 +122,18 @@ def main():
         override_path = os.path.join(d, "hub-override.html")
         open(override_path, "w", encoding="utf-8").write(override_html)
 
+        net_path = os.path.join(d, "net-check.html")
+        open(net_path, "w", encoding="utf-8").write(
+            '<!doctype html><meta charset="utf-8"><script>'
+            'window.__fetchResult = fetch("https://example.invalid/").then(() => "ok", () => "aborted");'
+            '</script>'
+        )
+
         with sync_playwright() as pw:
             br = launch_chrome(pw)
+            ctx, blocked = offline_context(br)
 
-            pg = br.new_page()
+            pg = ctx.new_page()
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto("file://" + good_path)
@@ -119,7 +144,7 @@ def main():
             check("built hub fixture: no script errors", not errs, "; ".join(errs[:3]))
             pg.close()
 
-            pg_rem = br.new_page()
+            pg_rem = ctx.new_page()
             pg_rem.goto("file://" + removed_path)
             pg_rem.wait_for_selector("#list .sh-row", state="attached")
             rem_probs = inspect_filters(pg_rem)
@@ -128,7 +153,7 @@ def main():
                   "; ".join(rem_probs[:3]) or "no problems reported")
             pg_rem.close()
 
-            pg_ov = br.new_page()
+            pg_ov = ctx.new_page()
             pg_ov.goto("file://" + override_path)
             pg_ov.wait_for_selector("#list .sh-row", state="attached")
             ov_probs = inspect_filters(pg_ov)
@@ -137,6 +162,15 @@ def main():
                   "; ".join(ov_probs[:3]) or "no problems reported")
             pg_ov.close()
 
+            pg_net = ctx.new_page()
+            pg_net.goto("file://" + net_path)
+            fetch_res = pg_net.evaluate("() => window.__fetchResult")
+            check("offline context self-check: non-local https request is aborted and counted",
+                  fetch_res == "aborted" and "https://example.invalid/" in blocked,
+                  "result=%r blocked=%r" % (fetch_res, blocked))
+            pg_net.close()
+
+            ctx.close()
             br.close()
     finally:
         shutil.rmtree(d, ignore_errors=True)
