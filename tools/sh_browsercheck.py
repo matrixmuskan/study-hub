@@ -15,6 +15,7 @@ Exit code 1 when anything is broken. The password is never printed.
 """
 import argparse, functools, http.server, json, os, re, socketserver, sys, threading, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sh_netguard
 
 TABS = "nav#nav button, nav#nav a[href^='#'], [role=tab], nav.map a[href^='#']"
 
@@ -216,6 +217,11 @@ def main():
         b, how = launch(p, a.chrome)
         print("browser:", how, file=sys.stderr)
         ctx = b.new_context(viewport={"width": 1280, "height": 900})
+        allow_origins = None
+        if a.live:
+            u = urllib.parse.urlparse(base)
+            allow_origins = {(u.scheme.lower(), (u.hostname or "").lower(), u.port)}
+        guard = sh_netguard.install_local_only(ctx, allow_loopback=True, allow_file=False, allow_origins=allow_origins)
         while queue:
             url = queue.pop(0)
             key = url.split("#")[0]
@@ -223,105 +229,112 @@ def main():
                 continue
             seen.add(key)
             rel = key[len(base):] or "index.html"
+            guard.reset_page()
             page = ctx.new_page()
-            errors, bad = [], []
-            page.on("pageerror", lambda ex: errors.append(str(ex)[:160]))
-            page.on("response", lambda r: bad.append((r.status, r.url)) if r.status >= 400 and r.url.startswith(base) and not r.url.endswith("/favicon.ico") else None)
-            page.on("requestfailed", lambda r: bad.append(("failed " + (r.failure or ""), r.url)) if r.url.startswith(base) and not r.url.startswith("data:") else None)
             try:
-                resp = page.goto(key, wait_until="load", timeout=120000)
-            except Exception as ex:
-                add(rel, key, "page", False, "did not load: %s" % str(ex)[:120]); page.close(); continue
-            if not resp or resp.status != 200:
-                add(rel, key, "page", False, "HTTP %s" % (resp.status if resp else "none")); page.close(); continue
-            if pw is not None and page.query_selector("#staticrypt-password, input[type=password]") and page.evaluate("!!window.staticrypt || !!document.querySelector('#staticrypt-form')"):
-                page.fill("#staticrypt-password", pw)
-                rm = page.query_selector("#staticrypt-remember")
-                if rm and not rm.is_checked():
-                    rm.check()
-                page.click("#staticrypt-form [type=submit], #staticrypt-decrypt-button, button[type=submit]")
+                errors, bad = [], []
+                page.on("pageerror", lambda ex: errors.append(str(ex)[:160]))
+                page.on("response", lambda r: bad.append((r.status, r.url)) if r.status >= 400 and r.url.startswith(base) and not r.url.endswith("/favicon.ico") else None)
+                page.on("requestfailed", lambda r: bad.append(("failed " + (r.failure or ""), r.url)) if r.url.startswith(base) and not r.url.startswith("data:") else None)
                 try:
-                    page.wait_for_function("!document.querySelector('#staticrypt-password')", timeout=120000)
-                    page.wait_for_load_state("load")
-                except Exception:
-                    pass
-            page.wait_for_timeout(600)
-            if page.query_selector("#staticrypt-password"):
-                add(rel, key, "page", pw is None, "login page (no password given)" if pw is None else "wrong password or page did not decrypt")
-                page.close(); continue
-            add(rel, key, "page", True)
-            for e in errors:
-                add(rel, "(script)", "js", False, "uncaught error: " + e)
-            # open every tab so lazy sections render
-            print("checking", rel, file=sys.stderr, flush=True)
-            checked = []
-
-            def collect():
-                d = page.evaluate(COLLECT_JS, checked)
-                checked.extend(m["tag"] + " " + m["src"] for m in d["media"])
-                return d
-            data = [collect()]
-            tabs = page.query_selector_all(TABS)
-            for i in range(len(tabs)):
-                t = page.query_selector_all(TABS)
-                if i < len(t):
+                    resp = page.goto(key, wait_until="load", timeout=120000)
+                except Exception as ex:
+                    add(rel, key, "page", False, "did not load: %s" % str(ex)[:120]); continue
+                if not resp or resp.status != 200:
+                    add(rel, key, "page", False, "HTTP %s" % (resp.status if resp else "none")); continue
+                if pw is not None and page.query_selector("#staticrypt-password, input[type=password]") and page.evaluate("!!window.staticrypt || !!document.querySelector('#staticrypt-form')"):
+                    page.fill("#staticrypt-password", pw)
+                    rm = page.query_selector("#staticrypt-remember")
+                    if rm and not rm.is_checked():
+                        rm.check()
+                    page.click("#staticrypt-form [type=submit], #staticrypt-decrypt-button, button[type=submit]")
                     try:
-                        t[i].click(timeout=3000); page.wait_for_timeout(250); data.append(collect())
+                        page.wait_for_function("!document.querySelector('#staticrypt-password')", timeout=120000)
+                        page.wait_for_load_state("load")
                     except Exception:
                         pass
-            if a.shots:
-                os.makedirs(a.shots, exist_ok=True)
-                name = rel.replace("/index.html", "").replace("/", "_").replace("index.html", "home") or "home"
-                if tabs:
-                    try: page.query_selector_all(TABS)[0].click(timeout=3000); page.wait_for_timeout(300)
-                    except Exception: pass
-                page.screenshot(path=os.path.join(a.shots, name + "_1280.png"))
-                page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_timeout(300)
-                page.screenshot(path=os.path.join(a.shots, name + "_390.png"))
-            for st, u in bad:
-                add(rel, u, "request", False, "%s" % st)
-            ids = set(x for d in data for x in d["ids"])
-            done = set()
-            for d in data:
-                for l in d["links"]:
-                    raw, absu = l["raw"], l["abs"]
-                    if (raw, absu) in done:
-                        continue
-                    done.add((raw, absu))
-                    if "${" in raw or "undefined" in raw or raw.strip() == "":
-                        add(rel, raw, "href", False, "template text or empty href in the page"); continue
-                    if raw.startswith(("javascript:", "mailto:", "tel:")):
-                        continue
-                    if raw == "#":
-                        continue
-                    if raw.startswith("#"):
-                        frag = urllib.parse.unquote(raw[1:])
-                        add(rel, raw, "anchor", frag in ids, "" if frag in ids else "no element with id '%s'" % frag); continue
-                    if absu.startswith(base):
-                        target = absu.split("#")[0]
-                        code = status(target)
-                        ok = code == 200
-                        add(rel, raw, "internal", ok, "" if ok else "HTTP %s for %s" % (code, target[len(base):] or "/"))
-                        if ok and only is None and target not in seen and (target.endswith("/") or target.endswith(".html")):
-                            queue.append(target)
-                    elif absu.startswith("http"):
-                        if a.external:
-                            ok, why = external(absu)
-                            add(rel, absu, "external", ok, why)
-                    else:
-                        add(rel, raw, "href", False, "unsupported link")
-                for m in d["media"]:
-                    k = (m["tag"], m["src"])
-                    if k in done:
-                        continue
-                    done.add(k)
-                    if m["tag"] in ("iframe", "embed", "object") and m.get("abs", "").startswith("http") and not m["abs"].startswith(base):
-                        ok, why = external(m["abs"]) if a.external else (m["ok"], "")
-                        add(rel, m["abs"], m["tag"], ok, why); continue
-                    if "${" in m["src"] or "undefined" in m["src"]:
-                        add(rel, m["src"], m["tag"], False, "template text in src"); continue
-                    add(rel, m["src"], m["tag"], m["ok"], m.get("why", ""))
-            page.close()
+                page.wait_for_timeout(600)
+                if page.query_selector("#staticrypt-password"):
+                    add(rel, key, "page", pw is None, "login page (no password given)" if pw is None else "wrong password or page did not decrypt")
+                    continue
+                add(rel, key, "page", True)
+                for e in errors:
+                    add(rel, "(script)", "js", False, "uncaught error: " + e)
+                # open every tab so lazy sections render
+                print("checking", rel, file=sys.stderr, flush=True)
+                checked = []
+
+                def collect():
+                    d = page.evaluate(COLLECT_JS, checked)
+                    checked.extend(m["tag"] + " " + m["src"] for m in d["media"])
+                    return d
+                data = [collect()]
+                tabs = page.query_selector_all(TABS)
+                for i in range(len(tabs)):
+                    t = page.query_selector_all(TABS)
+                    if i < len(t):
+                        try:
+                            t[i].click(timeout=3000); page.wait_for_timeout(250); data.append(collect())
+                        except Exception:
+                            pass
+                if a.shots:
+                    os.makedirs(a.shots, exist_ok=True)
+                    name = rel.replace("/index.html", "").replace("/", "_").replace("index.html", "home") or "home"
+                    if tabs:
+                        try: page.query_selector_all(TABS)[0].click(timeout=3000); page.wait_for_timeout(300)
+                        except Exception: pass
+                    page.screenshot(path=os.path.join(a.shots, name + "_1280.png"))
+                    page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_timeout(300)
+                    page.screenshot(path=os.path.join(a.shots, name + "_390.png"))
+                for st, u in bad:
+                    add(rel, u, "request", False, "%s" % st)
+                ids = set(x for d in data for x in d["ids"])
+                done = set()
+                for d in data:
+                    for l in d["links"]:
+                        raw, absu = l["raw"], l["abs"]
+                        if (raw, absu) in done:
+                            continue
+                        done.add((raw, absu))
+                        if "${" in raw or "undefined" in raw or raw.strip() == "":
+                            add(rel, raw, "href", False, "template text or empty href in the page"); continue
+                        if raw.startswith(("javascript:", "mailto:", "tel:")):
+                            continue
+                        if raw == "#":
+                            continue
+                        if raw.startswith("#"):
+                            frag = urllib.parse.unquote(raw[1:])
+                            add(rel, raw, "anchor", frag in ids, "" if frag in ids else "no element with id '%s'" % frag); continue
+                        if absu.startswith(base):
+                            target = absu.split("#")[0]
+                            code = status(target)
+                            ok = code == 200
+                            add(rel, raw, "internal", ok, "" if ok else "HTTP %s for %s" % (code, target[len(base):] or "/"))
+                            if ok and only is None and target not in seen and (target.endswith("/") or target.endswith(".html")):
+                                queue.append(target)
+                        elif absu.startswith("http"):
+                            if a.external:
+                                ok, why = external(absu)
+                                add(rel, absu, "external", ok, why)
+                        else:
+                            add(rel, raw, "href", False, "unsupported link")
+                    for m in d["media"]:
+                        k = (m["tag"], m["src"])
+                        if k in done:
+                            continue
+                        done.add(k)
+                        if m["tag"] in ("iframe", "embed", "object") and m.get("abs", "").startswith("http") and not m["abs"].startswith(base):
+                            ok, why = external(m["abs"]) if a.external else (m["ok"], "")
+                            add(rel, m["abs"], m["tag"], ok, why); continue
+                        if "${" in m["src"] or "undefined" in m["src"]:
+                            add(rel, m["src"], m["tag"], False, "template text in src"); continue
+                        add(rel, m["src"], m["tag"], m["ok"], m.get("why", ""))
+            finally:
+                n_aborted, page_hosts = guard.snapshot_page()
+                host_info = (" (%s)" % guard.format_hosts(page_hosts)) if page_hosts else ""
+                print("netguard %s: %d aborted%s" % (rel, n_aborted, host_info), file=sys.stderr, flush=True)
+                page.close()
+        ctx.close()
         b.close()
     if a.root:
         srv.shutdown()
@@ -329,7 +342,9 @@ def main():
     if a.json:
         json.dump(rows, open(a.json, "w"), indent=1)
     pages = len([r for r in rows if r["type"] == "page"])
-    print("browsercheck: %d pages, %d checks, %d broken" % (pages, len(rows), len(broken)))
+    host_info = (" (%s)" % guard.format_hosts()) if guard.hosts else ""
+    print("browsercheck: %d pages, %d checks, %d broken, %d outside requests aborted%s" % (
+        pages, len(rows), len(broken), guard.total, host_info))
     for r in broken:
         print("  BROKEN %-45s %-9s %-60s %s" % (r["page"][:45], r["type"], r["link"][:60], r["cause"]))
     sys.exit(1 if broken else 0)

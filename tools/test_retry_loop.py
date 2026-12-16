@@ -13,9 +13,9 @@ Also: rule R13 and rule R14 on the fixture page, and R14 payload cases (older sc
 Browser: Playwright's Chromium, else /usr/bin/google-chrome. Usage: python3 tools/test_retry_loop.py
 """
 import base64, json, os, sys, tempfile, shutil
-from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sh_lib as L
+import sh_netguard
 import sh_typed as T
 import sh_rounds as RD
 
@@ -92,7 +92,7 @@ def main():
             except Exception:
                 br = pw.chromium.launch(executable_path="/usr/bin/google-chrome")
             ctx = br.new_context()
-            ctx.route("**/*", lambda route: route.continue_() if urlparse(route.request.url).scheme in ("file", "data", "blob") else route.abort())
+            sh_netguard.install_local_only(ctx, allow_loopback=False, allow_file=True)
             pg = ctx.new_page()
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)))
