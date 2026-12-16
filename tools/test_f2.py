@@ -125,21 +125,61 @@ check("waiver_changes is empty when unchanged", F.waiver_changes(base_m, base_m)
 
 # --- waiver_notice_lines (never silent on missing base; emits ::warning in CI) ---
 repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-bad_ref_local = F.waiver_notice_lines(head_m, repo_root, base_ref="nope/no-such-ref", ci=False)
-bad_ref_ci = F.waiver_notice_lines(head_m, repo_root, base_ref="nope/no-such-ref", ci=True)
+waiver_sample = [
+    {"path": "G3/LA/Ch8/", "test_date": "2026-12-07", "f2_exempt": "NTS quiz updated (Muskan 2026-12-02)"},
+    {"path": "G3/LA/Ch9/", "f2_exempt": "NTS quiz (Gilfoy 2026-12-01)"},
+    {"path": "G3/LA/Ch10/", "test_date": "2026-12-10"},
+]
+bad_ref_local = F.waiver_notice_lines(waiver_sample, repo_root, base_ref="nope/no-such-ref", ci=False)
+bad_ref_ci = F.waiver_notice_lines(waiver_sample, repo_root, base_ref="nope/no-such-ref", ci=True)
 check("waiver_notice_lines warns locally when base ref cannot be read",
-      len(bad_ref_local) == 1 and bad_ref_local[0].startswith("WARNING:") and "not readable" in bad_ref_local[0])
+      len(bad_ref_local) == 3 and bad_ref_local[0].startswith("WARNING:") and "not readable" in bad_ref_local[0])
+check("waiver_notice_lines lists every current f2_exempt waiver locally when base ref is unreadable",
+      any("G3/LA/Ch8/ (2026-12-07): NTS quiz updated (Muskan 2026-12-02)" in l and l.startswith("WARNING:") for l in bad_ref_local)
+      and any("G3/LA/Ch9/ (undated): NTS quiz (Gilfoy 2026-12-01)" in l and l.startswith("WARNING:") for l in bad_ref_local)
+      and not any("G3/LA/Ch10/" in l for l in bad_ref_local))
 check("waiver_notice_lines emits ::warning in CI when base ref cannot be read",
-      len(bad_ref_ci) == 1 and bad_ref_ci[0].startswith("::warning file=manifest.json::") and "not readable" in bad_ref_ci[0])
-zero_ref_ci = F.waiver_notice_lines([], repo_root, base_ref="0" * 40, ci=True)
+      len(bad_ref_ci) == 3 and bad_ref_ci[0].startswith("::warning file=manifest.json::") and "not readable" in bad_ref_ci[0])
+check("waiver_notice_lines lists every current f2_exempt waiver in CI when base ref is unreadable",
+      any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch8/ (2026-12-07): NTS quiz updated (Muskan 2026-12-02)" for l in bad_ref_ci)
+      and any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch9/ (undated): NTS quiz (Gilfoy 2026-12-01)" for l in bad_ref_ci)
+      and not any("G3/LA/Ch10/" in l for l in bad_ref_ci))
+zero_ref_ci = F.waiver_notice_lines(waiver_sample, repo_root, base_ref="0" * 40, ci=True)
 check("waiver_notice_lines emits ::warning on all-zero base ref",
       any(l.startswith("::warning file=manifest.json::") and "all-zeros" in l for l in zero_ref_ci))
-new_waiver_ci = F.waiver_notice_lines(
-    [{"path": "G3/XX/NewWaiver/", "f2_exempt": "Test waiver (Gilfoy 2026-12-01)"}],
-    repo_root, base_ref="HEAD", ci=True,
-)
-check("waiver_notice_lines emits ::warning (not ::notice) for a new waiver in CI",
-      len(new_waiver_ci) == 1 and new_waiver_ci[0].startswith("::warning file=manifest.json::new f2_exempt waiver on G3/XX/NewWaiver/:"))
+check("waiver_notice_lines lists every current f2_exempt waiver when all-zero base ref falls back to origin/main",
+      any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch8/ (2026-12-07): NTS quiz updated (Muskan 2026-12-02)" for l in zero_ref_ci)
+      and any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch9/ (undated): NTS quiz (Gilfoy 2026-12-01)" for l in zero_ref_ci)
+      and not any("G3/LA/Ch10/" in l for l in zero_ref_ci))
+empty_ref_ci = F.waiver_notice_lines(waiver_sample, repo_root, base_ref="", ci=True)
+check("waiver_notice_lines lists every current f2_exempt waiver when missing base ref falls back to origin/main",
+      any(l.startswith("::warning file=manifest.json::") and "falling back to origin/main" in l for l in empty_ref_ci)
+      and any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch8/ (2026-12-07): NTS quiz updated (Muskan 2026-12-02)" for l in empty_ref_ci)
+      and any(l == "::warning file=manifest.json::current f2_exempt waiver on G3/LA/Ch9/ (undated): NTS quiz (Gilfoy 2026-12-01)" for l in empty_ref_ci))
+
+
+def run_git_waiver_diff_checks(repo, out=print):
+    if not os.path.exists(os.path.join(repo, ".git")):
+        out("SKIP git-based waiver diff test: no .git folder")
+        return False
+    new_waiver_ci = F.waiver_notice_lines(
+        [{"path": "G3/XX/NewWaiver/", "f2_exempt": "Test waiver (Gilfoy 2026-12-01)"}],
+        repo, base_ref="HEAD", ci=True,
+    )
+    check("waiver_notice_lines emits ::warning (not ::notice) for a new waiver in CI",
+          len(new_waiver_ci) == 1 and new_waiver_ci[0].startswith("::warning file=manifest.json::new f2_exempt waiver on G3/XX/NewWaiver/:"))
+    return True
+
+
+run_git_waiver_diff_checks(repo_root)
+no_git_tmp = tempfile.mkdtemp(prefix="f2nogit.")
+try:
+    skip_buf = io.StringIO()
+    skipped = run_git_waiver_diff_checks(no_git_tmp, out=lambda s: skip_buf.write(s + "\n"))
+    check("test_f2 skips git-based waiver diff test with clear reason when no .git folder",
+          skipped is False and "SKIP git-based waiver diff test: no .git folder" in skip_buf.getvalue())
+finally:
+    shutil.rmtree(no_git_tmp, ignore_errors=True)
 
 # --- timing (coach duty: page and prediction ready 24 hours before) ---
 day = "2026-11-05"
