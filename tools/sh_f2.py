@@ -140,25 +140,43 @@ def waiver_changes(items, base_items):
     return out
 
 
+def _current_waiver_lines(items, fmt):
+    """Return formatted lines for every current f2_exempt waiver in items (path, test_date or 'undated', full reason)."""
+    out = []
+    for it in items:
+        if isinstance(it, dict) and it.get("f2_exempt"):
+            out.append(fmt("current f2_exempt waiver on %s (%s): %s" % (
+                it.get("path", ""), it.get("test_date") or "undated", it["f2_exempt"]
+            )))
+    return out
+
+
 def waiver_notice_lines(items, repo, base_ref=None, ci=None):
     """Compare items against <base_ref>:manifest.json in repo and return warning lines.
-    Never fails silently: if base_ref is missing, all-zeros, or unreadable, returns a warning line."""
+    Never fails silently: if base_ref is missing, all-zeros, or unreadable, returns a warning line
+    and lists every current f2_exempt waiver in items."""
     is_ci = bool(os.environ.get("GITHUB_ACTIONS")) if ci is None else bool(ci)
     fmt = (lambda msg: "::warning file=manifest.json::" + msg) if is_ci else (lambda msg: "WARNING: " + msg)
     ref = os.environ.get("SH_BASE_REF", "origin/main") if base_ref is None else base_ref
     lines = []
+    fallback = False
     if not ref or set(ref) == {"0"}:
         lines.append(fmt("f2_exempt waiver notice: base ref '%s' is missing or all-zeros; falling back to origin/main" % ref))
         ref = "origin/main"
+        fallback = True
     try:
         bm = subprocess.run(["git", "-C", repo, "show", ref + ":manifest.json"], capture_output=True, text=True)
         if bm.returncode != 0:
             lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable" % ref))
+            lines.extend(_current_waiver_lines(items, fmt))
             return lines
         base_items = json.loads(bm.stdout)
     except Exception as ex:
         lines.append(fmt("f2_exempt waiver notice skipped: base %s not readable (%s)" % (ref, ex.__class__.__name__)))
+        lines.extend(_current_waiver_lines(items, fmt))
         return lines
+    if fallback:
+        lines.extend(_current_waiver_lines(items, fmt))
     for kind, path, val in waiver_changes(items, base_items):
         lines.append(fmt("%s f2_exempt waiver on %s: %s" % (kind, path, val)))
     return lines
