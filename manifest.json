@@ -1093,7 +1093,7 @@
     "subject": "LA",
     "title": "Number the Stars: Chapter 13 (Run! As Fast As You Can!)",
     "path": "G3/LA/Number-the-Stars-Ch13/",
-    "test_date": "",
+    "test_date": "2026-12-16",
     "f2_exempt": "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)",
     "added_by": "Booky",
     "template": "sh-2",
@@ -1109,7 +1109,7 @@
     "subject": "LA",
     "title": "Number the Stars: Chapter 14 (On the Dark Path)",
     "path": "G3/LA/Number-the-Stars-Ch14/",
-    "test_date": "",
+    "test_date": "2026-12-17",
     "added_by": "Booky",
     "template": "sh-2",
     "provenance_sha256": "d4eba39403cafadf2c50759791fb48ad167417e0bd6f20807c7996113dd03451",
@@ -1117,6 +1117,23 @@
     "n_inferred": 0,
     "n_questions": 20,
     "n_retests": 0,
-    "built_at": "2026-12-16T09:34:39-08:00"
+    "built_at": "2026-12-16T09:34:39-08:00",
+    "f2_exempt": "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
+  },
+  {
+    "grade": "G3",
+    "subject": "LA",
+    "title": "Number the Stars: Chapter 15 (My Dogs Smell Meat!)",
+    "path": "G3/LA/Number-the-Stars-Ch15/",
+    "test_date": "",
+    "added_by": "Booky",
+    "template": "sh-2",
+    "provenance_sha256": "ffc61d7b9b4060ddf3c5a47bcc43738db74e09294421d5f545fe68df503ad49e",
+    "n_sources": 26,
+    "n_inferred": 0,
+    "n_questions": 20,
+    "n_retests": 0,
+    "built_at": "2026-12-22T09:38:11-08:00",
+    "f2_exempt": "NTS chapter quiz: no F2 duty (Gilfoy 2026-12-01)"
   }
 ]
